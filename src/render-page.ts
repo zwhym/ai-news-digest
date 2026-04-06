@@ -9,93 +9,19 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function getRegionLabel(region: NewsItem["region"]): string {
-  return region === "domestic" ? "国内" : "海外";
-}
-
-function renderItem(item: NewsItem): string {
-  return `
-    <article
-      class="card"
-      data-keyword="${escapeHtml(item.matchedKeyword)}"
-      data-region="${escapeHtml(item.region)}"
-      data-source="${escapeHtml(item.source)}"
-    >
-      <div class="card-topline">
-        <span class="pill pill-region">${getRegionLabel(item.region)}</span>
-        <span class="pill pill-source">${escapeHtml(item.source)}</span>
-      </div>
-      <div class="card-meta">
-        <span>${escapeHtml(item.publishedAt)}</span>
-        <span>关键词：${escapeHtml(item.matchedKeyword)}</span>
-      </div>
-      <h2>${escapeHtml(item.title)}</h2>
-      <p class="summary-zh">${escapeHtml(item.summaryZh)}</p>
-      <p class="summary-original">${escapeHtml(item.summary)}</p>
-      <div class="card-footer">
-        <span class="tag">来源：${escapeHtml(item.source)}</span>
-        <a href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer">查看原文</a>
-      </div>
-    </article>
-  `;
-}
-
-function renderChips(
-  entries: Array<[string, number]>,
-  filterType: "keyword" | "region" | "source"
-): string {
-  return entries
-    .map(
-      ([label, count]) => `
-        <button
-          class="chip"
-          type="button"
-          data-filter-type="${filterType}"
-          data-filter-value="${escapeHtml(label)}"
-        >
-          ${escapeHtml(label)} <span>${count}</span>
-        </button>
-      `
-    )
-    .join("");
+function serializeForScript(data: DigestData): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
 export function renderDigestPage(data: DigestData): string {
-  const keywordCounts = new Map<string, number>();
-  const regionCounts = new Map<string, number>();
-  const sourceCounts = new Map<string, number>();
-
-  for (const item of data.items) {
-    keywordCounts.set(item.matchedKeyword, (keywordCounts.get(item.matchedKeyword) ?? 0) + 1);
-    const regionLabel = getRegionLabel(item.region);
-    regionCounts.set(regionLabel, (regionCounts.get(regionLabel) ?? 0) + 1);
-    sourceCounts.set(item.source, (sourceCounts.get(item.source) ?? 0) + 1);
-  }
-
-  const keywordButtons = renderChips(
-    Array.from(keywordCounts.entries()).sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0])),
-    "keyword"
-  );
-
-  const regionButtons = renderChips(
-    Array.from(regionCounts.entries()).sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0])),
-    "region"
-  );
-
-  const sourceButtons = renderChips(
-    Array.from(sourceCounts.entries()).sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0])),
-    "source"
-  );
-
-  const cards = data.items.length > 0
-    ? data.items.map(renderItem).join("")
-    : `<div class="empty">今天还没有抓到匹配关键词的资讯，你可以稍后再刷新一次。</div>`;
-
   return `<!DOCTYPE html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <title>${escapeHtml(data.title)}</title>
     <style>
       :root {
@@ -112,9 +38,7 @@ export function renderDigestPage(data: DigestData): string {
         --shadow: 0 20px 60px rgba(58, 43, 28, 0.1);
       }
 
-      * {
-        box-sizing: border-box;
-      }
+      * { box-sizing: border-box; }
 
       body {
         margin: 0;
@@ -141,17 +65,6 @@ export function renderDigestPage(data: DigestData): string {
           linear-gradient(135deg, #17262d 0%, #21404b 50%, #c55a36 100%);
         color: #fff8f0;
         box-shadow: 0 28px 80px rgba(23, 38, 45, 0.22);
-      }
-
-      .hero::after {
-        content: "";
-        position: absolute;
-        inset: auto -80px -120px auto;
-        width: 300px;
-        height: 300px;
-        border-radius: 50%;
-        background: rgba(255, 248, 240, 0.08);
-        filter: blur(8px);
       }
 
       .eyebrow {
@@ -188,7 +101,6 @@ export function renderDigestPage(data: DigestData): string {
         border-radius: 18px;
         background: rgba(255, 248, 240, 0.09);
         border: 1px solid rgba(255, 248, 240, 0.16);
-        backdrop-filter: blur(8px);
       }
 
       .hero-stat strong {
@@ -206,17 +118,18 @@ export function renderDigestPage(data: DigestData): string {
         line-height: 1.3;
       }
 
-      .controls {
+      .controls,
+      .board {
         margin-top: 22px;
-        padding: 24px;
+        padding: 22px;
         border: 1px solid var(--line);
         border-radius: 26px;
         background: var(--panel);
-        backdrop-filter: blur(12px);
         box-shadow: var(--shadow);
       }
 
-      .controls-top {
+      .controls-top,
+      .board-top {
         display: flex;
         justify-content: space-between;
         gap: 16px;
@@ -231,11 +144,15 @@ export function renderDigestPage(data: DigestData): string {
         color: var(--muted);
       }
 
-      .controls-subtitle {
-        margin-top: 6px;
-        font-size: 16px;
-        color: var(--ink);
+      .controls-subtitle,
+      .results-meta,
+      .sync-status {
+        font-size: 15px;
+        color: var(--muted);
       }
+
+      .controls-subtitle { margin-top: 6px; }
+      .results-meta, .sync-status { margin: 0; }
 
       .reset-btn {
         appearance: none;
@@ -246,12 +163,6 @@ export function renderDigestPage(data: DigestData): string {
         border-radius: 999px;
         cursor: pointer;
         font-size: 14px;
-        transition: 160ms ease;
-      }
-
-      .reset-btn:hover {
-        transform: translateY(-1px);
-        border-color: rgba(197, 90, 54, 0.38);
       }
 
       .filter-groups {
@@ -276,10 +187,20 @@ export function renderDigestPage(data: DigestData): string {
         color: var(--muted);
       }
 
-      .chips {
+      .chips,
+      .active-filters {
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
+      }
+
+      .chip,
+      .active-pill,
+      .pill,
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
       }
 
       .chip {
@@ -288,10 +209,8 @@ export function renderDigestPage(data: DigestData): string {
         background: #f4e5d7;
         color: var(--accent-deep);
         padding: 9px 12px;
-        border-radius: 999px;
         font-size: 14px;
         cursor: pointer;
-        transition: 140ms ease;
       }
 
       .chip span {
@@ -303,11 +222,6 @@ export function renderDigestPage(data: DigestData): string {
         background: rgba(143, 63, 38, 0.12);
       }
 
-      .chip:hover {
-        transform: translateY(-1px);
-        border-color: rgba(197, 90, 54, 0.3);
-      }
-
       .chip.is-active {
         background: var(--accent);
         color: #fff8f0;
@@ -317,22 +231,15 @@ export function renderDigestPage(data: DigestData): string {
         background: rgba(255, 248, 240, 0.22);
       }
 
-      .board {
-        margin-top: 22px;
-        padding: 22px;
-        border-radius: 26px;
-        background: rgba(255, 251, 245, 0.7);
-        border: 1px solid var(--line);
-        box-shadow: var(--shadow);
-      }
+      .active-filters { margin-top: 14px; }
+      .active-filters:empty { display: none; }
 
-      .board-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: 16px;
-        flex-wrap: wrap;
-        margin-bottom: 14px;
+      .active-pill {
+        gap: 6px;
+        padding: 7px 10px;
+        background: var(--accent-soft);
+        color: var(--accent-deep);
+        font-size: 13px;
       }
 
       .board-title {
@@ -340,38 +247,11 @@ export function renderDigestPage(data: DigestData): string {
         font-size: 24px;
       }
 
-      .results-meta {
-        margin: 0;
-        font-size: 15px;
-        color: var(--muted);
-      }
-
-      .active-filters {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
-
-      .active-filters:empty {
-        display: none;
-      }
-
-      .active-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 7px 10px;
-        border-radius: 999px;
-        background: var(--accent-soft);
-        color: var(--accent-deep);
-        font-size: 13px;
-      }
-
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
         gap: 18px;
+        margin-top: 16px;
       }
 
       .card,
@@ -383,9 +263,7 @@ export function renderDigestPage(data: DigestData): string {
         box-shadow: 0 14px 36px rgba(66, 49, 31, 0.08);
       }
 
-      .card.is-hidden {
-        display: none;
-      }
+      .card.is-hidden { display: none; }
 
       .card-topline,
       .card-meta,
@@ -397,38 +275,17 @@ export function renderDigestPage(data: DigestData): string {
         align-items: center;
       }
 
-      .card-topline {
-        margin-bottom: 10px;
-      }
+      .card-topline { margin-bottom: 10px; }
+      .card-meta { font-size: 13px; color: var(--muted); }
 
-      .card-meta {
-        font-size: 13px;
-        color: var(--muted);
-      }
-
-      .pill,
-      .tag {
-        display: inline-flex;
-        align-items: center;
+      .pill, .tag {
         padding: 7px 10px;
-        border-radius: 999px;
         font-size: 12px;
       }
 
-      .pill-region {
-        background: rgba(33, 64, 75, 0.1);
-        color: var(--teal);
-      }
-
-      .pill-source {
-        background: rgba(197, 90, 54, 0.1);
-        color: var(--accent-deep);
-      }
-
-      .tag {
-        background: #f6ecdf;
-        color: var(--accent-deep);
-      }
+      .pill-region { background: rgba(33, 64, 75, 0.1); color: var(--teal); }
+      .pill-source { background: rgba(197, 90, 54, 0.1); color: var(--accent-deep); }
+      .tag { background: #f6ecdf; color: var(--accent-deep); }
 
       .card h2 {
         margin: 14px 0 12px;
@@ -436,62 +293,24 @@ export function renderDigestPage(data: DigestData): string {
         line-height: 1.18;
       }
 
-      .card p {
-        margin: 0 0 14px;
-        line-height: 1.78;
-      }
+      .card p { margin: 0 0 14px; line-height: 1.78; }
+      .summary-zh { font-size: 16px; color: #22323b; }
+      .summary-original { font-size: 14px; color: #6d7880; }
 
-      .summary-zh {
-        font-size: 16px;
-        color: #22323b;
-      }
+      a { color: var(--accent); font-weight: 700; text-decoration: none; }
+      a:hover { text-decoration: underline; }
 
-      .summary-original {
-        font-size: 14px;
-        color: #6d7880;
-      }
-
-      a {
-        color: var(--accent);
-        font-weight: 700;
-        text-decoration: none;
-      }
-
-      a:hover {
-        text-decoration: underline;
-      }
-
-      .empty {
-        font-size: 18px;
-        line-height: 1.7;
-      }
+      .empty { font-size: 18px; line-height: 1.7; }
 
       @media (max-width: 920px) {
-        .filter-groups {
-          grid-template-columns: 1fr;
-        }
+        .filter-groups { grid-template-columns: 1fr; }
       }
 
       @media (max-width: 640px) {
-        .shell {
-          width: min(100% - 18px, 1180px);
-          margin-top: 18px;
-        }
-
-        .hero,
-        .controls,
-        .board {
-          padding: 18px;
-          border-radius: 22px;
-        }
-
-        .card h2 {
-          font-size: 22px;
-        }
-
-        .grid {
-          grid-template-columns: 1fr;
-        }
+        .shell { width: min(100% - 18px, 1180px); margin-top: 18px; }
+        .hero, .controls, .board { padding: 18px; border-radius: 22px; }
+        .card h2 { font-size: 22px; }
+        .grid { grid-template-columns: 1fr; }
       }
     </style>
   </head>
@@ -499,20 +318,20 @@ export function renderDigestPage(data: DigestData): string {
     <main class="shell">
       <section class="hero">
         <div class="eyebrow">Daily AI Watch</div>
-        <h1>${escapeHtml(data.title)}</h1>
+        <h1 data-title></h1>
         <p class="hero-copy">每天抓取更大范围的海内外 AI 资讯源，按关键词筛选，再自动补一版中文摘要，帮助你更快扫完当天值得看的内容。</p>
         <div class="hero-stats">
           <div class="hero-stat">
             <strong>更新时间</strong>
-            <span>${escapeHtml(data.dateLabel)}</span>
+            <span data-date-label></span>
           </div>
           <div class="hero-stat">
             <strong>抓到资讯</strong>
-            <span>${escapeHtml(String(data.total))} 条</span>
+            <span data-total></span>
           </div>
           <div class="hero-stat">
             <strong>数据源</strong>
-            <span>${escapeHtml(String(data.sources.length))} 个</span>
+            <span data-source-count></span>
           </div>
         </div>
       </section>
@@ -525,21 +344,19 @@ export function renderDigestPage(data: DigestData): string {
           </div>
           <button class="reset-btn" type="button" data-reset>清空全部筛选</button>
         </div>
-
+        <p class="sync-status" data-sync-status>页面已加载，正在检查最新数据...</p>
         <div class="filter-groups">
           <section class="filter-group">
             <h2>关键词</h2>
-            <div class="chips">${keywordButtons}</div>
+            <div class="chips" data-keyword-chips></div>
           </section>
-
           <section class="filter-group">
             <h2>地区</h2>
-            <div class="chips">${regionButtons}</div>
+            <div class="chips" data-region-chips></div>
           </section>
-
           <section class="filter-group">
             <h2>来源</h2>
-            <div class="chips">${sourceButtons}</div>
+            <div class="chips" data-source-chips></div>
           </section>
         </div>
       </section>
@@ -547,88 +364,158 @@ export function renderDigestPage(data: DigestData): string {
       <section class="board">
         <div class="board-top">
           <h2 class="board-title">今日资讯</h2>
-          <p class="results-meta" data-results>共 ${escapeHtml(String(data.items.length))} 条</p>
+          <p class="results-meta" data-results></p>
         </div>
         <div class="active-filters" data-active-filters></div>
-        <div class="grid">
-          ${cards}
-        </div>
+        <div class="grid" data-grid></div>
       </section>
     </main>
+
+    <script id="initial-data" type="application/json">${serializeForScript(data)}</script>
     <script>
       (() => {
-        const chips = Array.from(document.querySelectorAll('[data-filter-type]'));
-        const cards = Array.from(document.querySelectorAll('.card'));
-        const resetButton = document.querySelector('[data-reset]');
-        const results = document.querySelector('[data-results]');
-        const activeFilters = document.querySelector('[data-active-filters]');
-        const state = {
-          keyword: '',
-          region: '',
-          source: ''
+        const initialData = JSON.parse(document.getElementById('initial-data').textContent);
+        const state = { keyword: '', region: '', source: '' };
+        let currentData = initialData;
+
+        const els = {
+          title: document.querySelector('[data-title]'),
+          dateLabel: document.querySelector('[data-date-label]'),
+          total: document.querySelector('[data-total]'),
+          sourceCount: document.querySelector('[data-source-count]'),
+          keywordChips: document.querySelector('[data-keyword-chips]'),
+          regionChips: document.querySelector('[data-region-chips]'),
+          sourceChips: document.querySelector('[data-source-chips]'),
+          results: document.querySelector('[data-results]'),
+          activeFilters: document.querySelector('[data-active-filters]'),
+          grid: document.querySelector('[data-grid]'),
+          syncStatus: document.querySelector('[data-sync-status]'),
+          reset: document.querySelector('[data-reset]')
         };
 
-        const regionToKey = {
-          '国内': 'domestic',
-          '海外': 'international'
+        const escapeHtml = (value) => value
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+
+        const regionLabel = (region) => region === 'domestic' ? '国内' : '海外';
+
+        const countMapToEntries = (map) =>
+          Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+        const renderChips = (target, entries, type) => {
+          target.innerHTML = entries.map(([label, count]) => {
+            const active = state[type] === label ? ' is-active' : '';
+            return '<button class="chip' + active + '" type="button" data-filter-type="' + type + '" data-filter-value="' + escapeHtml(label) + '">' +
+              escapeHtml(label) + ' <span>' + count + '</span></button>';
+          }).join('');
         };
 
-        const update = () => {
-          let visible = 0;
-
-          cards.forEach((card) => {
-            const matchesKeyword = !state.keyword || card.dataset.keyword === state.keyword;
-            const matchesRegion = !state.region || card.dataset.region === regionToKey[state.region];
-            const matchesSource = !state.source || card.dataset.source === state.source;
-            const visibleCard = matchesKeyword && matchesRegion && matchesSource;
-            card.classList.toggle('is-hidden', !visibleCard);
-            if (visibleCard) {
-              visible += 1;
-            }
-          });
-
-          chips.forEach((chip) => {
-            const type = chip.dataset.filterType;
-            const value = chip.dataset.filterValue;
-            chip.classList.toggle('is-active', Boolean(type && value && state[type] === value));
-          });
-
-          if (results) {
-            results.textContent = '共 ' + visible + ' 条';
+        const renderCards = (items) => {
+          if (!items.length) {
+            els.grid.innerHTML = '<div class="empty">当前筛选条件下没有匹配的资讯。</div>';
+            return;
           }
 
-          if (activeFilters) {
-            const items = [];
-            if (state.keyword) items.push('关键词：' + state.keyword);
-            if (state.region) items.push('地区：' + state.region);
-            if (state.source) items.push('来源：' + state.source);
-            activeFilters.innerHTML = items
-              .map((item) => '<span class="active-pill">' + item + '</span>')
-              .join('');
-          }
+          els.grid.innerHTML = items.map((item) => {
+            return '<article class="card">' +
+              '<div class="card-topline">' +
+              '<span class="pill pill-region">' + regionLabel(item.region) + '</span>' +
+              '<span class="pill pill-source">' + escapeHtml(item.source) + '</span>' +
+              '</div>' +
+              '<div class="card-meta">' +
+              '<span>' + escapeHtml(item.publishedAt) + '</span>' +
+              '<span>关键词：' + escapeHtml(item.matchedKeyword) + '</span>' +
+              '</div>' +
+              '<h2>' + escapeHtml(item.title) + '</h2>' +
+              '<p class="summary-zh">' + escapeHtml(item.summaryZh) + '</p>' +
+              '<p class="summary-original">' + escapeHtml(item.summary) + '</p>' +
+              '<div class="card-footer">' +
+              '<span class="tag">来源：' + escapeHtml(item.source) + '</span>' +
+              '<a href="' + escapeHtml(item.url) + '" target="_blank" rel="noreferrer">查看原文</a>' +
+              '</div>' +
+              '</article>';
+          }).join('');
         };
 
-        chips.forEach((chip) => {
-          chip.addEventListener('click', () => {
+        const applyFilters = () => {
+          const filtered = currentData.items.filter((item) => {
+            const matchKeyword = !state.keyword || item.matchedKeyword === state.keyword;
+            const matchRegion = !state.region || regionLabel(item.region) === state.region;
+            const matchSource = !state.source || item.source === state.source;
+            return matchKeyword && matchRegion && matchSource;
+          });
+
+          const active = [];
+          if (state.keyword) active.push('关键词：' + state.keyword);
+          if (state.region) active.push('地区：' + state.region);
+          if (state.source) active.push('来源：' + state.source);
+
+          els.results.textContent = '共 ' + filtered.length + ' 条';
+          els.activeFilters.innerHTML = active.map((text) => '<span class="active-pill">' + escapeHtml(text) + '</span>').join('');
+          renderCards(filtered);
+        };
+
+        const render = (data) => {
+          currentData = data;
+          document.title = data.title;
+          els.title.textContent = data.title;
+          els.dateLabel.textContent = data.dateLabel;
+          els.total.textContent = data.total + ' 条';
+          els.sourceCount.textContent = data.sources.length + ' 个';
+
+          const keywordCounts = new Map();
+          const regionCounts = new Map();
+          const sourceCounts = new Map();
+
+          data.items.forEach((item) => {
+            keywordCounts.set(item.matchedKeyword, (keywordCounts.get(item.matchedKeyword) || 0) + 1);
+            const region = regionLabel(item.region);
+            regionCounts.set(region, (regionCounts.get(region) || 0) + 1);
+            sourceCounts.set(item.source, (sourceCounts.get(item.source) || 0) + 1);
+          });
+
+          renderChips(els.keywordChips, countMapToEntries(keywordCounts), 'keyword');
+          renderChips(els.regionChips, countMapToEntries(regionCounts), 'region');
+          renderChips(els.sourceChips, countMapToEntries(sourceCounts), 'source');
+          applyFilters();
+        };
+
+        document.addEventListener('click', (event) => {
+          const chip = event.target.closest('[data-filter-type]');
+          if (chip) {
             const type = chip.dataset.filterType;
             const value = chip.dataset.filterValue || '';
-            if (!type) return;
-
             state[type] = state[type] === value ? '' : value;
-            update();
-          });
-        });
+            render(currentData);
+            return;
+          }
 
-        if (resetButton) {
-          resetButton.addEventListener('click', () => {
+          if (event.target.closest('[data-reset]')) {
             state.keyword = '';
             state.region = '';
             state.source = '';
-            update();
-          });
-        }
+            render(currentData);
+          }
+        });
 
-        update();
+        const syncLatest = async () => {
+          try {
+            const response = await fetch('./news.json?ts=' + Date.now(), { cache: 'no-store' });
+            if (!response.ok) throw new Error('fetch failed');
+            const latest = await response.json();
+            render(latest);
+            els.syncStatus.textContent = '已同步最新数据';
+          } catch {
+            render(initialData);
+            els.syncStatus.textContent = '未能拉取更新，当前显示的是最近一次构建的数据';
+          }
+        };
+
+        render(initialData);
+        syncLatest();
       })();
     </script>
   </body>
