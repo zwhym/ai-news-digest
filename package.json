@@ -1,0 +1,20 @@
+{
+  "name": "ai-news-digest-page",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fetch AI-related RSS news and generate a daily digest page.",
+  "scripts": {
+    "build": "tsc",
+    "generate": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "site": "npm run build && npm run generate"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}
